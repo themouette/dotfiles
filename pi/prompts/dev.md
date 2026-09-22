@@ -142,6 +142,7 @@ Use the **worker** subagent to implement the plan at `$ARGUMENTS`. In the prompt
 - The full plan content
 - Instruction to follow the plan step by step and commit logical units of work as they are completed
 - Instruction to **not** create a PR — commits only
+- Instruction to load the `asd-ste100` skill before writing or revising a source-code comment, and apply it with the project's comment policy
 - Instruction to run the project's linter and formatter (if any) after all commits and fix any violations before finishing
 
 After the subagent completes, check the `Implemented` checkbox in the plan's section.

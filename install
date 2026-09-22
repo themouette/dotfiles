@@ -438,8 +438,9 @@ install_pi_dev() {
         print_info "DATADOG_ROOT is not defined, skipping datadog-pi-packages clone"
     fi
 
-    mkdir -p ~/.pi/agent
+    mkdir -p ~/.pi/agent ~/.pi/agent/skills
     link_file ${DIR}/pi/settings.json ~/.pi/agent/settings.json
+    link_file ${DIR}/pi/skills/asd-ste100 ~/.pi/agent/skills/asd-ste100
     # mcp.json is machine-local and untracked, seed it from the template on first install only
     if [[ ! -e "$HOME/.pi/agent/mcp.json" ]] ; then
         cp "${DIR}/pi/mcp.json.example" "$HOME/.pi/agent/mcp.json"

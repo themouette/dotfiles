@@ -72,6 +72,7 @@ For each changed file or logical unit of change, assess the following dimensions
   - **Testability**: Side effects mixed with pure logic, missing dependency injection.
   - **Efficiency**: Unnecessary re-renders, missing memoization, redundant computations in render, large bundle contributions.
   - **Convention alignment**: Violations of the project's own conventions (e.g. inline styles, barrel files, `any` types, non-null assertions, missing trailing newlines).
+  - **Comment quality**: Comments record contract only — invariants a reader could get wrong, wire/API facts, product decisions. Flag: narration of what adjacent code visibly does, development history (PR references, dates, audit labels, "a later PR" pointers, rejected alternatives, review findings), and the common failure mode: a legitimate wire fact padded with mechanics narration (e.g. "consumed synchronously before parsing" restating the four lines below it).
   - **Documentation**: New public component or package API without its docs (the project's MDX/README convention for new exports and props).
 - For each suggestion, explain the benefit and provide a brief example or direction for refactoring.
 - Prioritize suggestions that have the highest leverage (testability and maintainability over micro-optimizations).
