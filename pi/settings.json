@@ -1,6 +1,6 @@
 {
-  "defaultProvider": "ai-gw-baseten",
-  "defaultModel": "baseten/zai-org/GLM-5.3",
+  "defaultProvider": "ai-gw-google",
+  "defaultModel": "gemini-4-argon",
   "defaultThinkingLevel": "medium",
   "packages": [
     "../../dd/datadog-pi-packages/packages/compaction-continue",
@@ -14,9 +14,10 @@
     "npm:pi-powerline-footer",
     "npm:pi-subagents",
     "../../Projects/datadog/datadog-pi-packages/packages/notifications",
-    "../../Projects/datadog/datadog-pi-packages/packages/claude-marketplace"
+    "../../Projects/datadog/datadog-pi-packages/packages/claude-marketplace",
+    "npm:@czottmann/pi-automode"
   ],
-  "lastChangelogVersion": "0.85.1",
+  "lastChangelogVersion": "1.7.0",
   "theme": "dark",
   "powerline": {
     "customItems": [
@@ -43,5 +44,20 @@
       "rewrite": true
     },
     "marketplaceCacheDir": "~/.pi/agent/claude-marketplace/marketplaces"
+  },
+  "extensions": [
+    "-builtin:mcp"
+  ],
+  "extensionChangelogVersions": {
+    "{\"source\":\"../../dd/datadog-pi-packages/packages/compaction-continue\",\"scope\":\"user\"}": "0.1.1",
+    "{\"source\":\"../../dd/datadog-pi-packages/packages/refresh-models\",\"scope\":\"user\"}": "0.7.7",
+    "{\"source\":\"../../dd/datadog-pi-packages/packages/research-web\",\"scope\":\"user\"}": "0.3.2",
+    "{\"source\":\"../../dd/datadog-pi-packages/packages/session-cost\",\"scope\":\"user\"}": "0.1.1",
+    "{\"source\":\"npm:pi-mcp-adapter\",\"scope\":\"user\"}": "7.0.1",
+    "{\"source\":\"npm:pi-powerline-footer\",\"scope\":\"user\"}": "0.22.0",
+    "{\"source\":\"npm:pi-subagents\",\"scope\":\"user\"}": "0.90.0",
+    "{\"source\":\"../../Projects/datadog/datadog-pi-packages/packages/notifications\",\"scope\":\"user\"}": "0.1.0",
+    "{\"source\":\"../../Projects/datadog/datadog-pi-packages/packages/claude-marketplace\",\"scope\":\"user\"}": "0.1.1",
+    "{\"source\":\"npm:@czottmann/pi-automode\",\"scope\":\"user\"}": "1.18.0"
   }
 }

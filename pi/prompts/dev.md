@@ -59,6 +59,12 @@ If no main plan was found, omit the "Main plan:" line.
 
 **If STATE.md already exists**, read it silently to understand the current project state. Do not display its contents to the user unprompted.
 
+**Product context.** Step 9 needs two inputs that describe intent, not implementation:
+- **Goal**: a paragraph in the main plan that states the user or product outcome of the whole stack.
+- **Product intent**: a short block in the current plan that states what changes and for whom, what stays hidden behind a flag, and what this PR unblocks.
+
+If either one is missing, ask the user for it before Step 9 and add it to the plan. Do not invent it.
+
 ---
 
 ## Step 3 — Plan review
@@ -184,29 +190,53 @@ Update STATE.md: check the `Findings addressed` checkbox in the plan's section.
 
 ## Step 9 — Create draft PR
 
-Once all findings from Step 8 are resolved, create a **draft** PR for the branch using `gh pr create --draft`.
+Once all findings from Step 8 are resolved, create a **draft** PR for the branch.
 
-The PR description must include a **"Related PRs"** section listing all sibling PRs in the group (i.e., other subplans from STATE.md that already have a PR URL). For each sibling, use the GitHub shorthand `#PRNUMBER` (extracted from the PR URL) and a one-line description of its scope. If no sibling PRs exist yet, omit the section.
+1. **PR instructions.** Follow the PR instructions from the loaded context files. If they name a PR skill, load it and follow it for the title, the template, the links, and the flag overrides. If no PR instructions exist, follow the default PR rules from the context files.
 
-Example:
-```
-## Related PRs
-- #42 — Add database schema migrations
-- #43 — Implement API endpoints
-```
+2. **Clean context.** Use a fresh **delegate** subagent to write and create the PR. Give it only:
+   - the branch, the base branch, and the output of `git diff <base>...HEAD`;
+   - the main plan **Goal** and the current plan **Product intent** (see Step 2);
+   - the stack from STATE.md: order, PR numbers, PR status, one-line scope, and planned PRs that have no PR yet;
+   - the feature flags that the diff reads.
+
+   Do not give it implementation notes, review findings, or session history. The PR body describes product changes and intent. The diff shows the files.
+
+3. **Stack sections.** Add these sections only when STATE.md lists more than one plan in the group:
+   - `## Context` as the first section: the stack goal in 1–2 sentences, then `This PR: <role in one sentence>`. The goal text comes from the main plan and is identical in all PRs of the stack.
+   - `## Related PRs` as the last section, before any tool footer: an ordered list in stack order. Use `#PRNUMBER — <scope> (<status>)`, put the current PR in bold, and list planned PRs as `_<scope> — not opened yet_`.
+
+   Example:
+   ```
+   ## Context
+
+   Part of a stack: bring the rich-text editor to parity with the textarea prompt, so it can replace it.
+   This PR: adds `@` and `/` autocomplete to the rich-text editor.
+
+   ## Related PRs
+
+   1. #42 — Editor document model (merged)
+   2. **#43 — Autocomplete in the rich-text editor (this PR)**
+   3. _Skill pills — not opened yet_
+   ```
+
+4. **Flags.** Blast Radius names each flag and its default value. QA gives one link with the flag on (new behavior) and one link with the flag off (unchanged behavior). Use the override mechanism from the PR instructions.
+
+5. **Draft.** Create the PR as a draft.
 
 Then update STATE.md:
 - Set the PR column to the PR URL
 - Set PR Status to `Draft`
 - Check the `PR created` checkbox in the plan's section
 
-Finally, update the descriptions of all sibling PRs in STATE.md whose PR Status is `Draft` or `Ready for Review` to add or refresh their own "Related PRs" section to include this newly created PR, using `#PRNUMBER` shorthand for all PR references.
+**Refresh siblings.** For each sibling PR in STATE.md, read its state on GitHub. If it is open (draft or ready for review), replace only its `## Context` and `## Related PRs` sections, or add them if they are missing. Keep all other content of the body unchanged, byte for byte. Do not run a full rewrite, and do not change the draft state. Skip merged and closed PRs.
 
 ---
 
 ## Rules
 
 - Complete each step fully before starting the next.
+- PR descriptions describe product changes and intent, not files or functions.
 - Never skip Step 1 — the context it provides is required by all subsequent steps.
 - If the plan file at `$ARGUMENTS` does not exist, stop and tell the user immediately.
 - Do not modify the plan file (Step 4) without explicit user confirmation.

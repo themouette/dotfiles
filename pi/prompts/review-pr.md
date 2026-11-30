@@ -56,9 +56,24 @@ Expect the full report back in a single call.
 
 ---
 
-## Step 4 — Present and optionally post
+## Step 4 — Clean up the fetched ref
 
-Present the report to the user with a concise summary of the key findings.
+As soon as `code-review-reporter` returns its report (before presenting the report or asking the user anything), delete the temporary ref so non-interactive runs (`pi -p`) never leave dangling refs behind:
+
+```bash
+git update-ref -d refs/remotes/pr/<N>
+```
+
+If a follow-up discussion later needs to inspect the PR commits or diff again, re-fetch `refs/remotes/pr/<N>` on demand and clean it up again when done.
+
+---
+
+## Step 5 — Present and optionally post
+
+Present the subagent's findings in two blocks, in this exact order (so the user sees the summary at the bottom and can scroll up for the full report):
+
+1. **`## Full Report`** — include the complete structured report returned by `code-review-reporter`.
+2. **`## Summary`** — a concise summary of the key findings and overall conclusion.
 
 Then ask: **"Do you want me to post this report as a comment on the PR?"**
 
@@ -76,8 +91,5 @@ Never post to GitHub without showing the user the exact comment and getting expl
 
 - Report-only until the user explicitly approves posting — the review never mutates the PR, the branch, or the working tree.
 - Do not checkout the PR branch; work from the fetched `refs/remotes/pr/<N>` ref.
-- After the report is delivered (and any comment posted or declined), clean up the fetched ref unless the user asks to keep it:
-  ```bash
-  git update-ref -d refs/remotes/pr/<N>
-  ```
+- Always clean up `refs/remotes/pr/<N>` immediately after the subagent finishes (Step 4), before presenting the report. Re-fetch on demand if needed in follow-up turns.
 - If the PR is enormous (hundreds of changed files), tell the user before launching the review and ask whether to proceed or scope it to a subset of files.
