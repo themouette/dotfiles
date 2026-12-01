@@ -10,6 +10,27 @@ Brief file: `$ARGUMENTS`
 If `$ARGUMENTS` is empty, ask the user for a brief file path before doing anything else.
 If the brief file does not exist, stop and tell the user immediately.
 
+## Subagent Execution
+
+- Always pass `async: false` when calling the **delegate** subagent so it runs synchronously in-process and the parent `pi` session never ends its turn while **delegate** is still running. (Do not pass `async: false` to **plan-splitter**, which uses the ambient `web_search` extension and requires background execution.)
+- In every prompt passed to **delegate** or **plan-splitter**, instruct it **never to call `contact_supervisor`** — if an action is blocked (e.g. by `pi-automode`) or needs a decision, the subagent must stop and return the blocker in its normal final response.
+
+## Permitted File Scope
+
+For this `/brief` planning task in the current repository/worktree, the agent running `/brief` and its delegated subagents (**delegate**) have direct user authorization to `read`, `write`, and `edit` (including creating new files and modifying or overwriting pre-existing plan files):
+- the brief file (`$ARGUMENTS`);
+- `<brief-dir>/main.md` (in the same directory as `$ARGUMENTS`);
+- `<brief-dir>/subplan/` and all `<brief-dir>/subplan/*.md` files (including running `mkdir -p "<brief-dir>/subplan"`).
+
+This authorization applies even when `<brief-dir>` resides outside the active repository or git worktree.
+
+**Subagent authorization forwarding (required for `pi-automode`):**
+Because each **delegate** subagent runs in a fresh session with no parent transcript, every prompt passed to **delegate** in Step 2 and Step 3 MUST include an explicit authorization block naming:
+1. the task (creating or updating `main.md` for `/brief`),
+2. the active repository/worktree path,
+3. the resolved absolute path of `<brief-dir>/main.md` and `<brief-dir>/`, and
+4. explicit permission to `read`, `write`, and `edit` `<brief-dir>/main.md` (and in Step 3, prefer `edit` over full-file `write` when updating the existing `main.md`).
+
 ---
 
 ## Step 1 — Read and analyse the brief

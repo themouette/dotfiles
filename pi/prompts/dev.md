@@ -9,6 +9,32 @@ Plan file: `$ARGUMENTS`
 
 If `$ARGUMENTS` is empty, ask the user to provide a plan file path before doing anything else.
 
+## Execution Mode
+
+Determine the execution mode before starting:
+- **Detached mode (`pi -p`)**: `ps -p $PPID -o args=` contains `-p` or `--print`, `$ARGUMENTS` contains `--detached` or `-p`, or `ask_user_question` is unavailable.
+- **Interactive mode**: standard interactive Pi session (or supervised `dev-coordinator` session).
+
+If `$ARGUMENTS` includes flags such as `--detached`, `-p`, or `--force`, strip them when resolving the plan file path.
+
+## Subagent Execution
+
+- Always pass `async: false` when calling **scout**, **worker**, **code-review-reporter**, and Step 9's **delegate** so they run synchronously in-process and the parent `pi` session never ends its turn while a child is still running. (Do not pass `async: false` to **plan-reviewer** or **plan-splitter**, which declare the ambient `web_search` extension tool and require background execution.)
+- In **Detached mode (`pi -p`)**, explicitly instruct every spawned subagent **never to call `contact_supervisor`** — if an action is blocked (e.g. by `pi-automode`) or requires a human decision, the subagent must stop and report the blocker in its normal final output so the parent session can record it in `STATE.md` and exit cleanly without leaving an orphaned background process waiting for a supervisor reply.
+
+## Permitted File Scope
+
+For this `/dev` workflow task in the current repository/worktree, the agent running `/dev` and its delegated subagents (**worker**, **delegate**) have direct user authorization to `read`, `write`, and `edit` (including creating new files and modifying or overwriting pre-existing plan and state files):
+- files inside the active repository or git worktree;
+- the target plan file (`$ARGUMENTS`), the main plan (`main.md` / `PLAN.md`), and any sibling or follow-up subplan `.md` files in the plan directory;
+- the state file (`STATE.md`) in the plan directory (once `STATE.md` exists on disk, always update it with targeted `edit` calls rather than full-file `write` overwrites).
+
+This scope applies even when the plan files and `STATE.md` reside outside the repository working tree. Because each **worker** or **delegate** subagent runs in a fresh session with no parent transcript, every prompt passed to **worker** or **delegate** MUST include an explicit authorization block naming:
+1. the task,
+2. the active repository/worktree path,
+3. the resolved absolute paths of the plan files and `STATE.md`, and
+4. explicit permission to `read`, `write`, and `edit` those plan and state files alongside the repository/worktree.
+
 ---
 
 ## Step 1 — Explore context
@@ -63,13 +89,21 @@ If no main plan was found, omit the "Main plan:" line.
 - **Goal**: a paragraph in the main plan that states the user or product outcome of the whole stack.
 - **Product intent**: a short block in the current plan that states what changes and for whom, what stays hidden behind a flag, and what this PR unblocks.
 
-If either one is missing, ask the user for it before Step 9 and add it to the plan. Do not invent it.
+If either one is missing as an explicit section, check whether it is already clearly stated in the plan or main plan prose:
+- If the intent is clear from existing plan text, extract it and hold it in context for Step 9 **without editing the plan file on disk** (avoiding unnecessary writes to pre-existing external plan files).
+- If the product outcome or intent is genuinely missing and cannot be inferred without guessing:
+  - **Interactive mode**: ask the user for it before Step 9 and add it to the plan.
+  - **Detached mode (`pi -p`)**: set the plan's status in `STATE.md` to `Blocked`, record the missing product context in `Notes`, and stop so a human can provide it.
 
 ---
 
 ## Step 3 — Plan review
 
-**Check STATE.md first**: if the current plan's row in STATE.md has status `Plan Reviewed`, `In Progress`, `Done`, or `Blocked`, skip Steps 3 and 4 entirely. Tell the user the plan is already marked as reviewed and ask if they want to force a re-review before continuing.
+**Check STATE.md first**:
+- If the current plan's row in `STATE.md` has status `Plan Reviewed`, `Assessed`, `In Progress`, or `Done` (or `- [x] Plan reviewed` is already checked), and `--force` was not passed: silently skip Steps 3 and 4 and proceed to the next unchecked step. Do not ask whether to force a re-review.
+- If the current plan's row in `STATE.md` has status `Blocked`:
+  - **Interactive mode**: report the blocker from `STATE.md` and ask the user how to proceed.
+  - **Detached mode (`pi -p`)**: stop immediately and report why the plan is `Blocked`.
 
 Use the **plan-reviewer** subagent to review the plan at `$ARGUMENTS`.
 
@@ -83,47 +117,32 @@ Ask plan-reviewer to take into account how this plan fits within the broader con
 
 ---
 
-## Step 4 — Confirm and update plan
+## Step 4 — Triage and act on plan-reviewer findings
 
-After receiving the plan-reviewer findings:
+After receiving the plan-reviewer findings, classify their impact:
 
-1. Analyze the findings and present a concise summary to the user:
-   - Top issues grouped by severity
-   - Whether the plan is ready to implement as-is or needs changes
-   - Which issues, if any, could be addressed by updating the plan vs. require user decision
+- **Low / tactical impact** (no architectural change, no cross-PR contract change affecting sibling subplans, and no product-scope ambiguity — e.g. missing edge cases, additional unit/integration tests, minor blind spots, local conventions, or small inconsistencies with an obvious resolution):
+  1. **Do not modify the plan file** and **do not run sibling-plan checks**.
+  2. Record a concise bullet list of actionable points under a `### Review notes for implementation` subsection inside the plan's section in `STATE.md`.
+  3. Update the plan's row in `STATE.md` to status `Plan Reviewed`, check the `Plan reviewed` checkbox, and proceed directly to Step 5.
 
-2. Ask the user: **"Do you want me to call the delegate agent to update the plan based on these findings?"**
-
-   - **If yes**: Use the **delegate** subagent to produce an updated version of the plan at `$ARGUMENTS`. Provide it with:
-     - The original plan content
-     - The plan-reviewer findings
-     - The main plan content (if any) as context
-     - Instruction: address the identified issues while preserving the plan's existing structure and intent; do not add scope beyond what the findings require.
-     After the delegate subagent responds, show the user what changed and write the updated plan to disk.
-
-   - **If no**: Stop here. Summarize the key findings for the user's reference.
-
-3. **In both cases**, once the user has responded, update the plan's row in STATE.md to status `Plan Reviewed`
-   and check the `Plan reviewed` checkbox in the plan's section.
-
-4. **If the plan was updated** (user chose yes above), check whether sibling plans need to be updated as a result. Spawn one **delegate** subagent per sibling plan **in parallel** (do not wait for one to finish before starting the next). Each subagent receives:
-   - The full content of the updated plan
-   - The full content of the sibling plan
-   - Task: identify whether the sibling plan is affected by the changes (e.g. changed interfaces, shifted scope, new dependencies, removed steps) and if so, list the specific sections or assumptions that need updating and why.
-
-   Collect all responses, then present a consolidated summary to the user:
-   - Which sibling plans need changes and why
-   - Which are unaffected
-
-   Only consider sibling plans whose status in STATE.md is `Draft`, `In Review`, `Plan Reviewed`, or `Assessed` — skip any sibling already at `In Progress`, `Done`, or `Blocked`, as those are past the point where a plan update is safe.
-
-   If any sibling plans need updating, ask the user: **"Do you want me to update the affected sibling plans now?"** If yes, apply updates one plan at a time (using the **delegate** subagent for each), following the same confirmation pattern as Step 4.
+- **High / structural impact** (critical/high security design flaws, broken assumptions against the codebase, interface/contract changes that affect sibling subplans, or genuine product ambiguity):
+  - **In Detached mode (`pi -p`)**:
+    1. Use the **delegate** subagent to update the plan at `$ARGUMENTS` (preserving structure and intent while addressing the structural findings).
+    2. Check whether sibling plans (with status `Draft`, `In Review`, `Plan Reviewed`, or `Assessed`) are affected by spawning one **delegate** subagent per sibling plan **in parallel** with the updated plan and the sibling plan. Record any affected sibling plans in `STATE.md` (`Notes`).
+    3. Set the current plan's status in `STATE.md` to `Blocked` (and note the reason in `Notes`) so a human can review the updated plan before implementation starts.
+    4. Output a concise summary of the high-impact findings, what was updated in the plan, and any affected sibling plans, then **stop**.
+  - **In Interactive mode**:
+    1. Present a concise summary of the high-impact findings grouped by severity and ask: **"Do you want me to call the delegate agent to update the plan based on these findings?"**
+    2. **If yes**: Use the **delegate** subagent to produce an updated version of the plan at `$ARGUMENTS`, show the user what changed, and write the updated plan to disk. Then check sibling plans (`Draft`, `In Review`, `Plan Reviewed`, or `Assessed`) in parallel via **delegate**; if any need updates, present the summary and ask: **"Do you want me to update the affected sibling plans now?"** before updating them.
+    3. **If no**: Ask whether to proceed as-is (forwarding the notes to implementation) or stop here. If stopping, leave status as `In Review` or `Blocked` and exit.
+    4. When continuing, update the plan's row in `STATE.md` to status `Plan Reviewed` and check the `Plan reviewed` checkbox.
 
 ---
 
 ## Step 5 — PR size assessment
 
-**Check STATE.md first**: if the current plan's row in STATE.md has status `Assessed`, `Split`, `In Progress`, `Done`, or `Blocked`, skip this step. Tell the user the plan has already been assessed and ask if they want to force a re-assessment before continuing.
+**Check STATE.md first**: if the current plan's row in `STATE.md` has status `Assessed`, `Split`, `In Progress`, or `Done` (or `- [x] PR scope assessed` is checked), and `--force` was not passed: silently skip this step and proceed to Step 6. Do not ask whether to force a re-assessment.
 
 Use the **plan-splitter** subagent to assess whether the plan at `$ARGUMENTS` can be implemented in a single PR or should be split into smaller ones. In a **single call**, provide it with:
 - The full path and content of the plan to assess (`$ARGUMENTS`)
@@ -133,68 +152,92 @@ Use the **plan-splitter** subagent to assess whether the plan at `$ARGUMENTS` ca
 
 Expect a complete assessment back in that single call — do not prompt plan-splitter for follow-up output.
 
-- **If a single PR is sufficient**: update STATE.md status to `Assessed`, check the `PR scope assessed` checkbox in the plan's section, then proceed to Step 6.
-- **If splitting is recommended**: present the proposed split to the user — show each proposed PR with its scope and rationale. Ask: **"The plan-splitter recommends splitting this into N PRs. Do you want to split it before implementing, or proceed as a single PR?"**
-  - If the user chooses to split: create the subplan files as proposed — each file must begin with the `branch:` and `base:` frontmatter from the phase's File block. Add them to STATE.md (each with its own step-tracking section). Update the original plan's status to `Split` and check its `PR scope assessed` checkbox. Then stop. The user should run `/dev` on each subplan individually.
-  - If the user chooses to proceed as a single PR: update STATE.md status to `Assessed`, check the `PR scope assessed` checkbox in the plan's section, then continue to Step 6.
+- **If `plan-splitter` returns `Single PR`**: update `STATE.md` status to `Assessed`, check the `PR scope assessed` checkbox in the plan's section, then proceed to Step 6.
+- **If `plan-splitter` recommends `Split into N PRs`**:
+  - **In Interactive mode**: **Never split automatically.** Present the proposed split to the user — show each proposed PR with its scope, LoC estimate, and rationale. Ask: **"The plan-splitter recommends splitting this into N PRs. Do you want to split it before implementing, or proceed as a single PR?"**
+    - If the user chooses to split: create the subplan files as proposed — each file must begin with the `branch:` and `base:` frontmatter from the phase's File block. Add them to `STATE.md` (each with its own step-tracking section). Update the original plan's status to `Split` and check its `PR scope assessed` checkbox. Then stop. The user should run `/dev` on each subplan individually.
+    - If the user chooses to proceed as a single PR: update `STATE.md` status to `Assessed`, check the `PR scope assessed` checkbox in the plan's section, then continue to Step 6.
+  - **In Detached mode (`pi -p`)**:
+    - If the split is borderline (e.g. ~150–250 production LoC, single cohesive concern, and leaves `main` shippable): proceed as a single PR — update `STATE.md` status to `Assessed`, check `PR scope assessed`, and continue to Step 6.
+    - If the plan is clearly oversized or multi-concern and genuinely requires multiple PRs: create the subplan files with their `branch:` and `base:` frontmatter, add them to `STATE.md`, update the original plan's status to `Split` with `PR scope assessed` checked, print the created subplan paths, and **stop** so a human (or separate runs) can execute each subplan.
 
 ---
 
 ## Step 6 — Implementation
 
-Update STATE.md: set the plan's status to `In Progress`.
+**Check STATE.md first**: if `- [x] Implemented` is already checked in the plan's section of `STATE.md` (or the plan's status is `Done`), and `--force` was not passed: silently skip this step and proceed to Step 7.
 
-Use the **worker** subagent to implement the plan at `$ARGUMENTS`. In the prompt, include:
+Update `STATE.md` on disk (using `edit`): set the plan's status to `In Progress`.
+
+Use the **worker** subagent (`async: false`) to implement the plan at `$ARGUMENTS`. In the prompt, include:
 - The full plan content
+- The resolved paths of the plan files and `STATE.md`, with explicit permission that the worker is allowed to `read`, `write`, and `edit` the plan files and state files (`STATE.md`) in addition to files in the repository/worktree
+- Any `### Review notes for implementation` recorded under this plan's section in `STATE.md` (from Step 4), with instruction to address them alongside the plan steps
 - Instruction to follow the plan step by step and commit logical units of work as they are completed
 - Instruction to **not** create a PR — commits only
 - Instruction to load the `asd-ste100` skill before writing or revising a source-code comment, and apply it with the project's comment policy
 - Instruction to run the project's linter and formatter (if any) after all commits and fix any violations before finishing
 
-After the subagent completes, check the `Implemented` checkbox in the plan's section.
+Immediately after the **worker** subagent completes, update `STATE.md` on disk using `edit` to check `- [x] Implemented` in the plan's section **before** starting Step 7.
 
 ---
 
 ## Step 7 — Code review
 
-Use the **code-review-reporter** subagent on the current branch to review all changes made during implementation.
+**Check STATE.md first**: if `- [x] Code reviewed` is already checked in the plan's section of `STATE.md` (or the plan's status is `Done`), and `--force` was not passed: silently skip this step and proceed to Step 8.
 
-After the subagent completes, check the `Code reviewed` checkbox in the plan's section.
+Use the **code-review-reporter** subagent (`async: false`) on the current branch to review all changes made during implementation.
+
+Immediately after the **code-review-reporter** subagent completes, update `STATE.md` on disk using `edit` to check `- [x] Code reviewed` in the plan's section **before** starting Step 8.
 
 ---
 
 ## Step 8 — Address findings
 
+**Check STATE.md first**: if `- [x] Findings addressed` is already checked in the plan's section of `STATE.md` (or the plan's status is `Done`), and `--force` was not passed: silently skip this step and proceed to Step 9.
+
 Analyze the code-review-reporter report. Categorize each finding:
 
-- **Clear, actionable issues** (bugs, security vulnerabilities, obvious quality problems): implement the fix directly without asking. Each fix must be its own atomic commit — do not bundle multiple findings into a single commit.
-- **Ambiguous findings or decisions required** (design trade-offs, scope questions, unclear intent): collect these and present them to the user in a single batch. Wait for the user's input before acting on any of them. Apply each resulting fix as its own atomic commit as well.
-- **Out-of-scope work or refactoring opportunities** (improvements that don't strictly belong in this PR and would make the review harder — e.g. pre-existing tech debt in touched areas, structural refactors, tangential cleanups): collect these separately. Present them to the user and ask: **"These items are out of scope for this PR. Do you want to create a follow-up subplan for them?"**
+- **Clear, actionable issues** (bugs, security vulnerabilities, obvious quality problems): implement the fix directly without asking.
+- **Ambiguous findings or decisions required** (design trade-offs, scope questions, unclear intent):
+  - **In Interactive mode**: collect these and present them to the user in a single batch. Wait for the user's input before acting on any of them.
+  - **In Detached mode (`pi -p`)**:
+    - If the trade-off is localized and low-impact, pick the safest conservative option that matches existing codebase conventions, apply the fix, and note the decision in the final report.
+    - If the issue has high architectural or product impact and cannot be safely resolved without a human, set the plan's status in `STATE.md` to `Blocked`, record the open question in `Notes`, and **stop** before creating the PR.
+- **Out-of-scope work or refactoring opportunities** (improvements that don't strictly belong in this PR and would make the review harder — e.g. pre-existing tech debt in touched areas, structural refactors, tangential cleanups):
+  - **In Detached mode (`pi -p`)**: do not create follow-up subplans mid-run. Record worthwhile items briefly in `STATE.md` (`Notes`) and in the final report, then proceed to Step 9.
+  - **In Interactive mode**: collect these separately, present them to the user, and ask: **"These items are out of scope for this PR. Do you want to create a follow-up subplan for them?"**
+    If yes, create an intermediary plan file placed after the current plan in the sequence (e.g. if the current plan is `2-feature.md` and the next is `3-other.md`, create `2b-refactor.md`). The file should describe the deferred work clearly. Then:
+    - Add the new subplan to STATE.md (inserted between the current plan and the next one)
+    - Delegate the following updates **in parallel** using the **delegate** subagent:
+      - Update the main plan to reference the new subplan
+      - Update the next plan in sequence to note that the new subplan is a prerequisite or predecessor
 
-  If yes, create an intermediary plan file placed after the current plan in the sequence (e.g. if the current plan is `2-feature.md` and the next is `3-other.md`, create `2b-refactor.md`). The file should describe the deferred work clearly. Then:
-  - Add the new subplan to STATE.md (inserted between the current plan and the next one)
-  - Delegate the following updates **in parallel** using the subagent mechanism already defined in Step 4 item 4:
-    - Update the main plan to reference the new subplan
-    - Update the next plan in sequence to note that the new subplan is a prerequisite or predecessor
+**Committing review fixes:** Fold each review fix (and any resulting linter/formatter fixes) into the original branch commit that introduced the code whenever possible, so the PR commit history stays clean and free of "fix review" commits:
+- If the target commit is `HEAD`, use `git commit --amend --no-edit` (or update the message if the commit's contract changed).
+- If the target commit is earlier in the branch (`<base>..HEAD`), create a fixup commit (`git commit --fixup=<sha>`) and autosquash once all fixes are staged (`GIT_SEQUENCE_EDITOR=: git rebase -i --autosquash <base>`).
+- Only create a standalone atomic commit when a fix does not belong to any existing commit on the branch.
 
-After addressing all findings, run the project's linter and formatter again if any files were modified, and fix any new violations before continuing.
+After addressing all findings, run the project's linter and formatter again if any files were modified, and fold any formatting fixes into their corresponding commits before continuing.
 
 Report:
 - What was fixed automatically
 - What was left for the user (if anything)
 - Whether any fixes need a follow-up review pass
 
-Update STATE.md: check the `Findings addressed` checkbox in the plan's section.
+Immediately update `STATE.md` on disk using `edit`: check `- [x] Findings addressed` in the plan's section **before** starting Step 9.
 
 ---
 
 ## Step 9 — Create draft PR
 
+**Check STATE.md first**: if `- [x] PR created` is already checked in the plan's section of `STATE.md` (or the plan's status is `Done`), and `--force` was not passed: skip creating a new PR and only run **Refresh siblings** if needed.
+
 Once all findings from Step 8 are resolved, create a **draft** PR for the branch.
 
 1. **PR instructions.** Follow the PR instructions from the loaded context files. If they name a PR skill, load it and follow it for the title, the template, the links, and the flag overrides. If no PR instructions exist, follow the default PR rules from the context files.
 
-2. **Clean context.** Use a fresh **delegate** subagent to write and create the PR. Give it only:
+2. **Clean context.** Use a fresh **delegate** subagent (`async: false`) to write and create the PR. Give it only:
    - the branch, the base branch, and the output of `git diff <base>...HEAD`;
    - the main plan **Goal** and the current plan **Product intent** (see Step 2);
    - the stack from STATE.md: order, PR numbers, PR status, one-line scope, and planned PRs that have no PR yet;
@@ -204,9 +247,11 @@ Once all findings from Step 8 are resolved, create a **draft** PR for the branch
 
 3. **Stack sections.** Add these sections only when STATE.md lists more than one plan in the group:
    - `## Context` as the first section: the stack goal in 1–2 sentences, then `This PR: <role in one sentence>`. The goal text comes from the main plan and is identical in all PRs of the stack.
-   - `## Related PRs` as the last section, before any tool footer: an ordered list in stack order. Use `#PRNUMBER — <scope> (<status>)`, put the current PR in bold, and list planned PRs as `_<scope> — not opened yet_`.
+   - `## Related PRs` as the last section, before any tool footer: an ordered list in stack order. For already-opened sibling PRs use `#<number> — <scope> (<status>)`, put the current PR in bold, and list planned PRs as `_<scope> — not opened yet_`.
+   - **Never pass a literal `#PRNUMBER` placeholder to `gh pr create`** (`pi-automode` blocks unresolved placeholders in external PR bodies). In the initial `gh pr create --draft` call, write the current PR entry without a number (`**This PR — <scope>**`), then once the PR is created and its `#<number>` is known, run `gh pr edit <number> --body ...` to update that line to `**#<number> — <scope> (this PR)**`.
+   - If `gh pr create` fails with an Enterprise Managed User (`EMU`) authorization error on a personal repository (e.g. `themouette/*`), run `gh` with the matching account token: `GH_TOKEN="$(gh auth token --user <repo-owner>)" gh pr ...`.
 
-   Example:
+   Example (final body after `gh pr edit`):
    ```
    ## Context
 
@@ -224,10 +269,11 @@ Once all findings from Step 8 are resolved, create a **draft** PR for the branch
 
 5. **Draft.** Create the PR as a draft.
 
-Then update STATE.md:
-- Set the PR column to the PR URL
-- Set PR Status to `Draft`
-- Check the `PR created` checkbox in the plan's section
+Then immediately update `STATE.md` on disk using `edit`:
+- Set the `Status` column to `Done`
+- Set the `PR` column to the PR URL
+- Set `PR Status` to `Draft`
+- Check the `- [x] PR created` checkbox in the plan's section
 
 **Refresh siblings.** For each sibling PR in STATE.md, read its state on GitHub. If it is open (draft or ready for review), replace only its `## Context` and `## Related PRs` sections, or add them if they are missing. Keep all other content of the body unchanged, byte for byte. Do not run a full rewrite, and do not change the draft state. Skip merged and closed PRs.
 
@@ -239,12 +285,13 @@ Then update STATE.md:
 - PR descriptions describe product changes and intent, not files or functions.
 - Never skip Step 1 — the context it provides is required by all subsequent steps.
 - If the plan file at `$ARGUMENTS` does not exist, stop and tell the user immediately.
-- Do not modify the plan file (Step 4) without explicit user confirmation.
-- Do not start implementation (Step 6) if the plan status in STATE.md is not `Plan Reviewed` — remind the user to complete the review loop first, or force-skip only if they explicitly ask.
-- **Context check**: after Step 5 completes, estimate how much of the context window has been consumed. If it is above 50%, do not proceed — instead, tell the user:
+- Do not rewrite the plan file for low-impact review findings — record them under `### Review notes for implementation` in `STATE.md` and pass them to the **worker** in Step 6. Only modify the plan file when findings have high structural impact (asking first in Interactive mode, or updating and stopping with `Blocked` status in Detached mode).
+- In Interactive mode, never split a plan automatically in Step 5 — always ask the user when `plan-splitter` recommends a split.
+- Do not start implementation (Step 6) if the plan status in `STATE.md` is `Blocked` or not yet reviewed (`Plan Reviewed` / `Assessed`).
+- **Context check (Interactive mode only)**: after Step 5 completes, estimate how much of the context window has been consumed. In Interactive mode, if it is above 50%, do not proceed — instead, tell the user:
 
   > Context is above 50% used. To avoid the workflow stalling mid-run, I recommend clearing context and resuming from this step.
   > Run: `/dev $ARGUMENTS`
   > STATE.md is up to date, so the workflow will resume from the correct point.
 
-  Then ask: **"Clear context and resume, or continue anyway?"** Only proceed if the user chooses to continue.
+  Then ask: **"Clear context and resume, or continue anyway?"** Only proceed if the user chooses to continue. (In Detached mode, skip this prompt and continue.)
