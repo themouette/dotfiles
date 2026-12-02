@@ -5,28 +5,15 @@ argument-hint: "<plan-file>"
 
 # /dev — Development Workflow
 
-Plan file: `$ARGUMENTS`
+Plan file and arguments: `$ARGUMENTS`
 
-If `$ARGUMENTS` is empty, ask the user to provide a plan file path before doing anything else.
-
-## Execution Mode
-
-Determine the execution mode before starting:
-- **Detached mode (`pi -p`)**: `ps -p $PPID -o args=` contains `-p` or `--print`, `$ARGUMENTS` contains `--detached` or `-p`, or `ask_user_question` is unavailable.
-- **Interactive mode**: standard interactive Pi session (or supervised `dev-coordinator` session).
-
-If `$ARGUMENTS` includes flags such as `--detached`, `-p`, or `--force`, strip them when resolving the plan file path.
-
-## Subagent Execution
-
-- Always pass `async: false` when calling **scout**, **worker**, **code-review-reporter**, and Step 9's **delegate** so they run synchronously in-process and the parent `pi` session never ends its turn while a child is still running. (Do not pass `async: false` to **plan-reviewer** or **plan-splitter**, which declare the ambient `web_search` extension tool and require background execution.)
-- In **Detached mode (`pi -p`)**, explicitly instruct every spawned subagent **never to call `contact_supervisor`** — if an action is blocked (e.g. by `pi-automode`) or requires a human decision, the subagent must stop and report the blocker in its normal final output so the parent session can record it in `STATE.md` and exit cleanly without leaving an orphaned background process waiting for a supervisor reply.
+If the arguments string above is empty, ask the user to provide a plan file path before doing anything else.
 
 ## Permitted File Scope
 
 For this `/dev` workflow task in the current repository/worktree, the agent running `/dev` and its delegated subagents (**worker**, **delegate**) have direct user authorization to `read`, `write`, and `edit` (including creating new files and modifying or overwriting pre-existing plan and state files):
 - files inside the active repository or git worktree;
-- the target plan file (`$ARGUMENTS`), the main plan (`main.md` / `PLAN.md`), and any sibling or follow-up subplan `.md` files in the plan directory;
+- the target plan file specified above, the main plan (`main.md` / `PLAN.md`), and any sibling or follow-up subplan `.md` files in the plan directory;
 - the state file (`STATE.md`) in the plan directory (once `STATE.md` exists on disk, always update it with targeted `edit` calls rather than full-file `write` overwrites).
 
 This scope applies even when the plan files and `STATE.md` reside outside the repository working tree. Because each **worker** or **delegate** subagent runs in a fresh session with no parent transcript, every prompt passed to **worker** or **delegate** MUST include an explicit authorization block naming:
@@ -34,6 +21,19 @@ This scope applies even when the plan files and `STATE.md` reside outside the re
 2. the active repository/worktree path,
 3. the resolved absolute paths of the plan files and `STATE.md`, and
 4. explicit permission to `read`, `write`, and `edit` those plan and state files alongside the repository/worktree.
+
+## Execution Mode
+
+Determine the execution mode before starting:
+- **Detached mode (`pi -p`)**: `ps -p $PPID -o args=` contains `-p` or `--print`, the arguments string above contains `--detached` or `-p`, or `ask_user_question` is unavailable.
+- **Interactive mode**: standard interactive Pi session (or supervised `dev-coordinator` session).
+
+If the arguments string above includes flags such as `--detached`, `-p`, or `--force`, strip them when resolving the target plan file path (`<plan-file>`).
+
+## Subagent Execution
+
+- Always pass `async: false` when calling **scout**, **worker**, **code-review-reporter**, and Step 9's **delegate** so they run synchronously in-process and the parent `pi` session never ends its turn while a child is still running. (Do not pass `async: false` to **plan-reviewer** or **plan-splitter**, which declare the ambient `web_search` extension tool and require background execution.)
+- In **Detached mode (`pi -p`)**, explicitly instruct every spawned subagent **never to call `contact_supervisor`** — if an action is blocked (e.g. by `pi-automode`) or requires a human decision, the subagent must stop and report the blocker in its normal final output so the parent session can record it in `STATE.md` and exit cleanly without leaving an orphaned background process waiting for a supervisor reply.
 
 ---
 
@@ -105,11 +105,11 @@ If either one is missing as an explicit section, check whether it is already cle
   - **Interactive mode**: report the blocker from `STATE.md` and ask the user how to proceed.
   - **Detached mode (`pi -p`)**: stop immediately and report why the plan is `Blocked`.
 
-Use the **plan-reviewer** subagent to review the plan at `$ARGUMENTS`.
+Use the **plan-reviewer** subagent to review the target plan file (`<plan-file>`).
 
 In the prompt to plan-reviewer, include:
-- The full path and content of the plan to review (`$ARGUMENTS`)
-- The full path and content of the main plan (if found and different from `$ARGUMENTS`)
+- The full path and content of the plan to review (`<plan-file>`)
+- The full path and content of the main plan (if found and different from `<plan-file>`)
 - The full path and content of `STATE.md`
 - The full paths and content of any research files found
 
@@ -128,13 +128,13 @@ After receiving the plan-reviewer findings, classify their impact:
 
 - **High / structural impact** (critical/high security design flaws, broken assumptions against the codebase, interface/contract changes that affect sibling subplans, or genuine product ambiguity):
   - **In Detached mode (`pi -p`)**:
-    1. Use the **delegate** subagent to update the plan at `$ARGUMENTS` (preserving structure and intent while addressing the structural findings).
+    1. Use the **delegate** subagent to update the plan at `<plan-file>` (preserving structure and intent while addressing the structural findings).
     2. Check whether sibling plans (with status `Draft`, `In Review`, `Plan Reviewed`, or `Assessed`) are affected by spawning one **delegate** subagent per sibling plan **in parallel** with the updated plan and the sibling plan. Record any affected sibling plans in `STATE.md` (`Notes`).
     3. Set the current plan's status in `STATE.md` to `Blocked` (and note the reason in `Notes`) so a human can review the updated plan before implementation starts.
     4. Output a concise summary of the high-impact findings, what was updated in the plan, and any affected sibling plans, then **stop**.
   - **In Interactive mode**:
     1. Present a concise summary of the high-impact findings grouped by severity and ask: **"Do you want me to call the delegate agent to update the plan based on these findings?"**
-    2. **If yes**: Use the **delegate** subagent to produce an updated version of the plan at `$ARGUMENTS`, show the user what changed, and write the updated plan to disk. Then check sibling plans (`Draft`, `In Review`, `Plan Reviewed`, or `Assessed`) in parallel via **delegate**; if any need updates, present the summary and ask: **"Do you want me to update the affected sibling plans now?"** before updating them.
+    2. **If yes**: Use the **delegate** subagent to produce an updated version of the plan at `<plan-file>`, show the user what changed, and write the updated plan to disk. Then check sibling plans (`Draft`, `In Review`, `Plan Reviewed`, or `Assessed`) in parallel via **delegate**; if any need updates, present the summary and ask: **"Do you want me to update the affected sibling plans now?"** before updating them.
     3. **If no**: Ask whether to proceed as-is (forwarding the notes to implementation) or stop here. If stopping, leave status as `In Review` or `Blocked` and exit.
     4. When continuing, update the plan's row in `STATE.md` to status `Plan Reviewed` and check the `Plan reviewed` checkbox.
 
@@ -144,9 +144,9 @@ After receiving the plan-reviewer findings, classify their impact:
 
 **Check STATE.md first**: if the current plan's row in `STATE.md` has status `Assessed`, `Split`, `In Progress`, or `Done` (or `- [x] PR scope assessed` is checked), and `--force` was not passed: silently skip this step and proceed to Step 6. Do not ask whether to force a re-assessment.
 
-Use the **plan-splitter** subagent to assess whether the plan at `$ARGUMENTS` can be implemented in a single PR or should be split into smaller ones. In a **single call**, provide it with:
-- The full path and content of the plan to assess (`$ARGUMENTS`)
-- The full path and content of the main plan (if found and different from `$ARGUMENTS`)
+Use the **plan-splitter** subagent to assess whether the plan at `<plan-file>` can be implemented in a single PR or should be split into smaller ones. In a **single call**, provide it with:
+- The full path and content of the plan to assess (`<plan-file>`)
+- The full path and content of the main plan (if found and different from `<plan-file>`)
 - The full path and content of `STATE.md`
 - The full paths and content of any research files found
 
@@ -169,7 +169,7 @@ Expect a complete assessment back in that single call — do not prompt plan-spl
 
 Update `STATE.md` on disk (using `edit`): set the plan's status to `In Progress`.
 
-Use the **worker** subagent (`async: false`) to implement the plan at `$ARGUMENTS`. In the prompt, include:
+Use the **worker** subagent (`async: false`) to implement the plan at `<plan-file>`. In the prompt, include:
 - The full plan content
 - The resolved paths of the plan files and `STATE.md`, with explicit permission that the worker is allowed to `read`, `write`, and `edit` the plan files and state files (`STATE.md`) in addition to files in the repository/worktree
 - Any `### Review notes for implementation` recorded under this plan's section in `STATE.md` (from Step 4), with instruction to address them alongside the plan steps
@@ -284,14 +284,14 @@ Then immediately update `STATE.md` on disk using `edit`:
 - Complete each step fully before starting the next.
 - PR descriptions describe product changes and intent, not files or functions.
 - Never skip Step 1 — the context it provides is required by all subsequent steps.
-- If the plan file at `$ARGUMENTS` does not exist, stop and tell the user immediately.
+- If the target plan file (`<plan-file>`) does not exist, stop and tell the user immediately.
 - Do not rewrite the plan file for low-impact review findings — record them under `### Review notes for implementation` in `STATE.md` and pass them to the **worker** in Step 6. Only modify the plan file when findings have high structural impact (asking first in Interactive mode, or updating and stopping with `Blocked` status in Detached mode).
 - In Interactive mode, never split a plan automatically in Step 5 — always ask the user when `plan-splitter` recommends a split.
 - Do not start implementation (Step 6) if the plan status in `STATE.md` is `Blocked` or not yet reviewed (`Plan Reviewed` / `Assessed`).
 - **Context check (Interactive mode only)**: after Step 5 completes, estimate how much of the context window has been consumed. In Interactive mode, if it is above 50%, do not proceed — instead, tell the user:
 
   > Context is above 50% used. To avoid the workflow stalling mid-run, I recommend clearing context and resuming from this step.
-  > Run: `/dev $ARGUMENTS`
+  > Run: `/dev <plan-file>`
   > STATE.md is up to date, so the workflow will resume from the correct point.
 
   Then ask: **"Clear context and resume, or continue anyway?"** Only proceed if the user chooses to continue. (In Detached mode, skip this prompt and continue.)
