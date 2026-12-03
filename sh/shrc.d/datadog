@@ -40,3 +40,28 @@ alias glc="open \"${DD_GITLAB_URL}/DataDog/${PWD##*/}/commit/\$(git rev-parse HE
 # 1. upgrade to latest: `vagrant destroy -f && vagrant box prune --name datadog/dogbox && vagrant up --provider=virtualbox && vagrant ssh`
 # 1. install project: `cd ~/dogweb && rake setup && dogbox database reset && dogbox database flush && rake upgrade_db && dogbox devmode enable dogweb`
 # 1. start project `dogbox start core kafka`
+
+function update_pi {
+    if ! command -v git >/dev/null 2>&1; then
+        return
+    fi
+
+    if ! command -v pi >/dev/null 2>&1; then
+        return
+    fi
+
+    if ! [[ -d "$DATADOG_ROOT/datadog-pi-packages" ]] ; then
+        return
+    fi
+
+    pi update
+    pi update --extensions
+
+    oldpwd=$(pwd)
+    cd "$DATADOG_ROOT/datadog-pi-packages"
+    branch=$(git rev-parse --abbrev-ref HEAD)
+    if [ "$branch" = "main" ]; then
+        git pull origin main
+    fi
+    cd $oldpwd
+}
