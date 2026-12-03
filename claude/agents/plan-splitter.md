@@ -62,9 +62,15 @@ Each phase must include:
 - **Branch name**: `[short-description]` (e.g., `feat/anomaly-panel-api-types`) — follow the branch naming convention in CLAUDE.md if one is defined
 - **Base branch**: The branch this PR targets (either `main` or the previous phase's branch)
 - **PR title**: A clear, human-readable title
-- **PR description**: What this PR does and why, referencing the full feature context
-- **PR open instructions**: Exact `gh` CLI command to open the PR (per global instructions, always use `gh` for GitHub interactions)
-- **Safety checks**:
+- **Product Intent** (above the fold — plain language, NO file paths, struct names, or function identifiers):
+  - **What this PR does**: 1 sentence describing this slice
+  - **User-visible change in this PR**: Either the concrete `Before -> After` for this PR, or `"None — internal plumbing; user-visible behavior is unchanged"`
+  - **Gating / compatibility**: Feature flag or backwards-compatibility guarantee
+  - **Unblocks**: Which subsequent phase(s) depend on this PR
+- **Phase Invariants** (above the fold — 2–4 falsifiable contracts introduced or enforced by this phase in plain language):
+  - `- **[Short name]:** [What must always/never happen after this PR merges]`
+  - Every invariant listed here must map to a test in **Tests in this phase**
+- **Safety checks** (below the fold):
   - Does this PR leave the app in a working state? (yes/no + explanation)
   - Is any incomplete feature exposed to customers? (yes/no + mitigation)
   - Are feature flags used correctly?
@@ -106,10 +112,11 @@ A checklist reviewers can use to verify each phase is safe to merge. If a projec
 1. **Never expose incomplete features**: Any UI that is not ready for customers MUST be behind a `useIsExperimentEnabled` feature flag
 2. **Each PR must be independently mergeable**: The codebase must compile, lint, and pass tests after each PR
 3. **Prefer infrastructure-first**: API types, utilities, and hooks before UI components
-4. **Tests accompany code**: Never plan a phase that adds untested logic — tests are part of the same phase, not a follow-up
-5. **Atomic commits**: Each commit should do exactly one thing. A reviewer should understand it without reading surrounding commits
-6. **Avoid big-bang PRs**: If a phase feels large, split it further. Target ~200-400 lines of meaningful change per PR as a guideline
-7. **Chain branches carefully**: If phases must chain (phase 2 builds on phase 1's branch), clearly document this and note that the base branch should be updated to `main` after the previous phase merges
+4. **Tests accompany code (consolidate, don't multiply)**: Pin every phase invariant in the same phase, preferring extending existing test fixtures or table-driven tests over adding standalone test functions with duplicated setup. When a phase changes behavior or adds higher-level scenario coverage that subsumes earlier micro-tests, delete the superseded tests in the same phase.
+5. **Sunset temporary wrappers in the stack**: If an early phase introduces a backwards-compatible wrapper, shim, or fallback (`foo` wrapping `foo_with_context`) so the stack compiles incrementally, the phase that migrates the last production caller **must** explicitly delete the old wrapper and its legacy unit tests.
+6. **Atomic commits**: Each commit should do exactly one thing. A reviewer should understand it without reading surrounding commits
+7. **Avoid big-bang PRs**: If a phase feels large, split it further. Target ~200-400 lines of meaningful change per PR as a guideline
+8. **Chain branches carefully**: If phases must chain (phase 2 builds on phase 1's branch), clearly document this and note that the base branch should be updated to `main` after the previous phase merges
 
 ## Decision Framework for Splitting
 
@@ -131,23 +138,44 @@ When splitting is necessary, ask:
 
 ## Output Format
 
-Always produce the plan in clean Markdown format, suitable for saving as a document. Use headers, bullet points, and code blocks. Be precise with branch names and `gh` commands.
+Always produce the plan in clean Markdown format, suitable for saving as a document. Separate the plain-language **Above-the-Fold PR Contract** (`Product Intent` + `Phase Invariants`) from the **Below-the-Fold Implementation Spec** (`Safety Checks`, `Expected Commits`, `Files Changed`, `Tests`) with a horizontal rule (`---`).
 
-Example `gh` PR open command format:
-```bash
-gh pr create \
-  --title "feat(anomaly-panel): add TypeScript types for anomaly detection API" \
-  --base main \
-  --head feat/anomaly-panel-api-types \
-  --body "$(cat <<'EOF'
-## Summary
-Adds TypeScript interfaces for the anomaly detection API response...
+Example subplan file format:
+```markdown
+---
+branch: feat/anomaly-panel-api-types
+base: main
+---
 
-## Testing
-- [ ] TypeScript compiles
-- [ ] Unit tests pass
-EOF
-)"
+# Phase 1: Add TypeScript types for anomaly detection API
+
+## Product Intent
+- **What this PR does:** Defines the request and response schemas for the anomaly detection endpoint.
+- **User-visible change in this PR:** None — internal plumbing; user-visible behavior is unchanged.
+- **Gating / compatibility:** Backwards-compatible; adds types and schema parsers without modifying existing endpoints.
+- **Unblocks:** Phase 2 (data fetching hook) and Phase 3 (anomaly panel UI).
+
+## Phase Invariants
+- **Unknown severity values do not crash parsing:** Responses with unrecognized severity strings fall back to `"unknown"` instead of throwing.
+- **Empty series arrays are valid:** Payloads with `series: []` parse cleanly without requiring at least one data point.
+
+---
+
+## Safety Checks
+- **Does this PR leave the app in a working state?** Yes — additive type definitions and unit tests only.
+- **Is any incomplete feature exposed to customers?** No — no UI or routes are wired up yet.
+- **Are feature flags used correctly?** N/A (types and parsers only).
+
+## Expected Commits
+- `feat(anomaly-panel): add anomaly detection API types and parser`
+- `test(anomaly-panel): test parser fallback for unknown severity and empty series`
+
+## Files Changed
+- `src/api/anomalyTypes.ts`
+- `src/api/anomalyTypes.test.ts`
+
+## Tests
+- **Unit tests**: `src/api/anomalyTypes.test.ts` covering valid payloads, unknown severity fallback, and empty series arrays.
 ```
 
 ## Edge Cases

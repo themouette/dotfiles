@@ -85,13 +85,13 @@ If no main plan was found, omit the "Main plan:" line.
 
 **If STATE.md already exists**, read it silently to understand the current project state. Do not display its contents to the user unprompted.
 
-**Product context.** Step 9 needs two inputs that describe intent, not implementation:
-- **Goal**: a paragraph in the main plan that states the user or product outcome of the whole stack.
-- **Product intent**: a short block in the current plan that states what changes and for whom, what stays hidden behind a flag, and what this PR unblocks.
+**Product context & invariants.** Steps 6, 7, and 9 use the plan's above-the-fold contract sections:
+- **Goal**: `## Goal` in the main plan (1–2 sentences stating the user or product outcome of the whole stack).
+- **Product intent**: `## Product Intent` in the current subplan (or `## Goal` + `## User-Visible Changes` when running directly on a single-PR `main.md`), stating what changes and for whom, what stays hidden behind a flag / backwards-compatible, and what this PR unblocks.
+- **Invariants**: `## Phase Invariants` in the current subplan (or `## Core Invariants` in `main.md`).
 
-If either one is missing as an explicit section, check whether it is already clearly stated in the plan or main plan prose:
-- If the intent is clear from existing plan text, extract it and hold it in context for Step 9 **without editing the plan file on disk** (avoiding unnecessary writes to pre-existing external plan files).
-- If the product outcome or intent is genuinely missing and cannot be inferred without guessing:
+If any of these sections is missing as an explicit heading (for example on an older plan or subplan that uses `- **PR description**:` or prose under `## Goal` / `## Scope`), extract or infer them from the existing plan text and hold them in context for Steps 6, 7, and 9 **without editing the plan file on disk or treating the missing heading as an error**:
+- Only if the product outcome or intent is genuinely missing and cannot be inferred from the plan prose without guessing:
   - **Interactive mode**: ask the user for it before Step 9 and add it to the plan.
   - **Detached mode (`pi -p`)**: set the plan's status in `STATE.md` to `Blocked`, record the missing product context in `Notes`, and stop so a human can provide it.
 
@@ -113,7 +113,9 @@ In the prompt to plan-reviewer, include:
 - The full path and content of `STATE.md`
 - The full paths and content of any research files found
 
-Ask plan-reviewer to take into account how this plan fits within the broader context (main plan, sibling subplans listed in STATE.md) when assessing completeness and consistency.
+Ask plan-reviewer to:
+1. Take into account how this plan fits within the broader context (main plan, sibling subplans listed in `STATE.md`) when assessing completeness and consistency.
+2. Verify that every stated invariant (`## Phase Invariants` / `## Core Invariants`, or invariants inferred from prose on older plans) is upheld by the technical design and mapped to a concrete test in `## Tests` (never flag missing template headings on older plans as an issue).
 
 ---
 
@@ -128,13 +130,13 @@ After receiving the plan-reviewer findings, classify their impact:
 
 - **High / structural impact** (critical/high security design flaws, broken assumptions against the codebase, interface/contract changes that affect sibling subplans, or genuine product ambiguity):
   - **In Detached mode (`pi -p`)**:
-    1. Use the **delegate** subagent to update the plan at `<plan-file>` (preserving structure and intent while addressing the structural findings).
+    1. Use the **delegate** subagent to update the plan at `<plan-file>` (preserving structure, intent, and the plain-language rule for above-the-fold sections `Goal`, `Core Invariants`, `User-Visible Changes`, `Product Intent`, and `Phase Invariants` while addressing the structural findings).
     2. Check whether sibling plans (with status `Draft`, `In Review`, `Plan Reviewed`, or `Assessed`) are affected by spawning one **delegate** subagent per sibling plan **in parallel** with the updated plan and the sibling plan. Record any affected sibling plans in `STATE.md` (`Notes`).
     3. Set the current plan's status in `STATE.md` to `Blocked` (and note the reason in `Notes`) so a human can review the updated plan before implementation starts.
-    4. Output a concise summary of the high-impact findings, what was updated in the plan, and any affected sibling plans, then **stop**.
+    4. Output a concise summary of the high-impact findings, what was updated in the plan (highlighting any changed invariant or user-visible behavior first), and any affected sibling plans, then **stop**.
   - **In Interactive mode**:
-    1. Present a concise summary of the high-impact findings grouped by severity and ask: **"Do you want me to call the delegate agent to update the plan based on these findings?"**
-    2. **If yes**: Use the **delegate** subagent to produce an updated version of the plan at `<plan-file>`, show the user what changed, and write the updated plan to disk. Then check sibling plans (`Draft`, `In Review`, `Plan Reviewed`, or `Assessed`) in parallel via **delegate**; if any need updates, present the summary and ask: **"Do you want me to update the affected sibling plans now?"** before updating them.
+    1. Present a concise summary of the high-impact findings grouped by severity (highlighting any impact on invariants or user-visible behavior first) and ask: **"Do you want me to call the delegate agent to update the plan based on these findings?"**
+    2. **If yes**: Use the **delegate** subagent to produce an updated version of the plan at `<plan-file>` (keeping above-the-fold sections strictly in plain language without file paths or symbol names), show the user what changed, and write the updated plan to disk. Then check sibling plans (`Draft`, `In Review`, `Plan Reviewed`, or `Assessed`) in parallel via **delegate**; if any need updates, present the summary and ask: **"Do you want me to update the affected sibling plans now?"** before updating them.
     3. **If no**: Ask whether to proceed as-is (forwarding the notes to implementation) or stop here. If stopping, leave status as `In Review` or `Blocked` and exit.
     4. When continuing, update the plan's row in `STATE.md` to status `Plan Reviewed` and check the `Plan reviewed` checkbox.
 
@@ -154,12 +156,12 @@ Expect a complete assessment back in that single call — do not prompt plan-spl
 
 - **If `plan-splitter` returns `Single PR`**: update `STATE.md` status to `Assessed`, check the `PR scope assessed` checkbox in the plan's section, then proceed to Step 6.
 - **If `plan-splitter` recommends `Split into N PRs`**:
-  - **In Interactive mode**: **Never split automatically.** Present the proposed split to the user — show each proposed PR with its scope, LoC estimate, and rationale. Ask: **"The plan-splitter recommends splitting this into N PRs. Do you want to split it before implementing, or proceed as a single PR?"**
-    - If the user chooses to split: create the subplan files as proposed — each file must begin with the `branch:` and `base:` frontmatter from the phase's File block. Add them to `STATE.md` (each with its own step-tracking section). Update the original plan's status to `Split` and check its `PR scope assessed` checkbox. Then stop. The user should run `/dev` on each subplan individually.
+  - **In Interactive mode**: **Never split automatically.** Present the proposed split to the user — for each proposed PR, show its title, **Product Intent**, **Phase Invariants**, and LoC estimate. Ask: **"The plan-splitter recommends splitting this into N PRs. Do you want to split it before implementing, or proceed as a single PR?"**
+    - If the user chooses to split: create the subplan files as proposed — each file must begin with the `branch:` and `base:` frontmatter from the phase's File block, followed by the Above-the-Fold contract (`# Phase N: <PR Title>`, `## Product Intent`, `## Phase Invariants`), `---`, and the Below-the-Fold spec (`## Safety Checks`, `## Expected Commits`, `## Files Changed`, `## Tests`). Add them to `STATE.md` (each with its own step-tracking section). Update the original plan's status to `Split` and check its `PR scope assessed` checkbox. Then stop. The user should run `/dev` on each subplan individually.
     - If the user chooses to proceed as a single PR: update `STATE.md` status to `Assessed`, check the `PR scope assessed` checkbox in the plan's section, then continue to Step 6.
   - **In Detached mode (`pi -p`)**:
     - If the split is borderline (e.g. ~150–250 production LoC, single cohesive concern, and leaves `main` shippable): proceed as a single PR — update `STATE.md` status to `Assessed`, check `PR scope assessed`, and continue to Step 6.
-    - If the plan is clearly oversized or multi-concern and genuinely requires multiple PRs: create the subplan files with their `branch:` and `base:` frontmatter, add them to `STATE.md`, update the original plan's status to `Split` with `PR scope assessed` checked, print the created subplan paths, and **stop** so a human (or separate runs) can execute each subplan.
+    - If the plan is clearly oversized or multi-concern and genuinely requires multiple PRs: create the subplan files with their `branch:` and `base:` frontmatter, Above-the-Fold (`## Product Intent`, `## Phase Invariants`), `---`, and Below-the-Fold spec, add them to `STATE.md`, update the original plan's status to `Split` with `PR scope assessed` checked, print the created subplan paths, and **stop** so a human (or separate runs) can execute each subplan.
 
 ---
 
@@ -173,6 +175,8 @@ Use the **worker** subagent (`async: false`) to implement the plan at `<plan-fil
 - The full plan content
 - The resolved paths of the plan files and `STATE.md`, with explicit permission that the worker is allowed to `read`, `write`, and `edit` the plan files and state files (`STATE.md`) in addition to files in the repository/worktree
 - Any `### Review notes for implementation` recorded under this plan's section in `STATE.md` (from Step 4), with instruction to address them alongside the plan steps
+- Instruction to treat every invariant in `## Phase Invariants` / `## Core Invariants` (or inferred from the plan) as a hard contract that must hold in the implementation and be pinned by a test
+- Instruction to **extend existing test functions or use table-driven tests** whenever fixture/repo setup is shared, rather than adding new standalone test functions with duplicated setup, and to **delete superseded tests and obsolete compatibility wrappers** when migrating their last production caller
 - Instruction to follow the plan step by step and commit logical units of work as they are completed
 - Instruction to **not** create a PR — commits only
 - Instruction to load the `asd-ste100` skill before writing or revising a source-code comment, and apply it with the project's comment policy
@@ -186,7 +190,9 @@ Immediately after the **worker** subagent completes, update `STATE.md` on disk u
 
 **Check STATE.md first**: if `- [x] Code reviewed` is already checked in the plan's section of `STATE.md` (or the plan's status is `Done`), and `--force` was not passed: silently skip this step and proceed to Step 8.
 
-Use the **code-review-reporter** subagent (`async: false`) on the current branch to review all changes made during implementation.
+Use the **code-review-reporter** subagent (`async: false`) on the current branch to review all changes made during implementation. In the prompt to **code-review-reporter**, include:
+- The base ref (`<base>`, from the plan frontmatter or repository default branch) so it diffs `git diff <base>...HEAD`
+- The plan's **Product Intent** / **User-Visible Changes** and **Phase Invariants** / **Core Invariants** (from Step 2), instructing it to verify each invariant and behavioral claim against the diff and confirm each invariant is pinned by a non-vacuous test
 
 Immediately after the **code-review-reporter** subagent completes, update `STATE.md` on disk using `edit` to check `- [x] Code reviewed` in the plan's section **before** starting Step 8.
 
@@ -198,7 +204,7 @@ Immediately after the **code-review-reporter** subagent completes, update `STATE
 
 Analyze the code-review-reporter report. Categorize each finding:
 
-- **Clear, actionable issues** (bugs, security vulnerabilities, obvious quality problems): implement the fix directly without asking.
+- **Clear, actionable issues** (bugs, security vulnerabilities, unpinned phase invariants, redundant/overlapping tests that should be consolidated into an existing or table-driven test, and dead code / superseded helpers / test-only compatibility wrappers flagged in `🗑️ Unused Code`): implement the fix or deletion directly without asking.
 - **Ambiguous findings or decisions required** (design trade-offs, scope questions, unclear intent):
   - **In Interactive mode**: collect these and present them to the user in a single batch. Wait for the user's input before acting on any of them.
   - **In Detached mode (`pi -p`)**:

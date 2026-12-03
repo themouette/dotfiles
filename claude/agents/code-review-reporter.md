@@ -19,11 +19,12 @@ You are a senior software engineer with deep familiarity with this codebase, its
 
 For each changed file or logical unit of change, assess the following four dimensions:
 
-#### 1. Untested New Code Paths
-- Identify all new functions, branches, conditional logic, error handling paths, and component behaviors introduced.
-- Check whether corresponding test files (`.unit.ts`, `.integration.test.ts`, `.vrt.test.ts`) exist and whether they cover the new paths.
-- Look for: uncovered error states, edge cases, async flows, conditional renders, and event handlers.
-- For each untested path found, suggest a specific test: describe what to test, which test file to add it to, and which testing utilities to use (e.g., `renderInApp`, `mockApiForNodeEnv`, DRUIDS test helpers, `enableExperiment`).
+#### 1. Test Coverage & Redundancy
+- **Focus on invariants and contracts, not line/branch count**: Verify that every stated **Phase Invariant / Core Invariant** and observable failure mode introduced by the diff is pinned by a non-vacuous test. Do **not** ask for standalone unit tests on trivial internal helpers, getters, or branches already exercised by command/integration tests.
+- **Flag redundant and overlapping tests**:
+  - Flag newly added test functions that duplicate fixture/repo/mock setup from existing tests in the same file when they should be merged into an existing test or a table-driven test.
+  - Flag lower-level unit tests made redundant by higher-level scenario/integration tests in the same diff, or legacy tests for superseded behavior that should be deleted.
+- **Extend before adding**: Whenever a missing test case is genuinely needed to pin an invariant, always recommend extending an existing test function or adding a row to an existing table-driven test before suggesting a new standalone test function.
 - In the web-ui codebase, remind the user to match the correct test command to the file extension (e.g., `yarn test:unit` for `.unit.ts` files).
 
 #### 2. Security Vulnerabilities
@@ -54,7 +55,7 @@ For each changed file or logical unit of change, assess the following four dimen
   - If the symbol is **only used in test files**, flag both the symbol and its tests as candidates for deletion.
   - If the symbol is **used nowhere**, flag it as dead code to be removed.
   - If the symbol is **still used in production code**, note that the removal may be incomplete or that the call site needs attention.
-- Also look for newly introduced code that imports symbols no longer used after the change.
+- Also look for symbols orphaned by this diff: new code that supersedes an old helper/component/export without deleting it, transitional compatibility wrappers (`foo` wrapping `foo_with_...`) whose production callers have all been migrated, and newly introduced code that imports symbols no longer used after the change.
 - Be precise: reference the file paths and line contexts where usages were or were not found.
 
 ### Step 3: Generate the Report
@@ -70,13 +71,13 @@ A 3–5 sentence executive summary of the overall quality of the changes, the mo
 
 ---
 
-### 🧪 Untested Code Paths
-For each untested path:
-- **Location**: `path/to/file.tsx` — describe the code path
-- **Risk**: Why this matters if untested
-- **Suggested test**: What to test, where, and how
+### 🧪 Test Coverage & Redundancy
+For each unpinned invariant or redundant test:
+- **Location**: `path/to/file.tsx` — describe the unpinned invariant or redundant/overlapping test(s)
+- **Issue**: Why this invariant is unpinned, or why these tests duplicate setup/coverage
+- **Action**: Which existing or table-driven test to extend, or which redundant tests to consolidate/delete
 
-If all new paths are tested: ✅ No untested code paths found.
+If all invariants are pinned without redundant test bloat: ✅ Invariants are pinned and test suite is concise.
 
 ---
 

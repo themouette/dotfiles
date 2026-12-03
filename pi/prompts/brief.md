@@ -48,15 +48,18 @@ Identify:
 
 Use a **delegate** subagent to produce a first draft of `main.md` in the same directory as the brief file.
 
-`main.md` is a high-level plan — not implementation steps. It must include:
-
-- **Goal**: one paragraph describing what is being built and why
-- **Scope**: what is in scope
-- **Out of scope**: what is explicitly excluded (even if implied)
-- **Risks**: known risks or constraints
-- **Assumptions**: things assumed true that aren't stated in the brief
-- **Open questions**: anything the user must answer before implementation begins — use `> ❓` blockquotes as placeholders
-- **High-level phases**: a rough outline of how the work breaks down (not PR-level — just logical groupings)
+`main.md` is a two-tier document separated by a horizontal rule (`---`):
+1. **Above the fold (Human Review Contract — NO file paths, struct/type names, or function identifiers allowed):**
+   - **`## Goal`**: 1–2 sentences max stating the user or product outcome of the whole feature (used verbatim in PR descriptions). Never write a run-on paragraph listing implementation tasks.
+   - **`## Core Invariants`**: 3–6 falsifiable, testable rules in plain language (`- **<Short name>:** <What must always/never happen>`). No platitudes; every bullet must be something a test can prove or disprove.
+   - **`## User-Visible Changes`**: A Markdown table (`| Surface | Before | After |`) showing concrete CLI, UI, config, or API behavior changes. If a surface has no visible change, do not list internal plumbing here.
+   - **`## Open Questions`**: Anything the user must answer before implementation begins — use `> ❓` blockquotes as placeholders.
+2. **Below the fold (`---` followed by Technical Specification for `plan-splitter` and `plan-reviewer`):**
+   - **`## Scope`**: Detailed technical scope (crates/packages, files, structs, functions, and mechanics).
+   - **`## Out of scope`**: What is explicitly excluded (even if implied).
+   - **`## Risks`**: Known technical risks, edge cases, or constraints and their mitigations.
+   - **`## Assumptions`**: Things assumed true that aren't stated in the brief.
+   - **`## High-level phases`**: A rough outline of how the work breaks down (logical groupings).
 
 ---
 
@@ -66,8 +69,9 @@ If `main.md` contains open questions, present them all to the user **in one batc
 
 Once the user responds, use a **delegate** subagent to update `main.md`:
 - Fill in the answers
-- Remove resolved `> ❓` placeholders
-- Adjust scope, risks, or phases if the answers change them
+- Remove resolved `> ❓` placeholders (and remove `## Open Questions` if none remain)
+- Update `## Core Invariants` and `## User-Visible Changes` if the answers change any contract or user-visible behavior (keeping all above-the-fold sections strictly free of file paths and symbol names)
+- Adjust `## Scope`, `## Risks`, or `## High-level phases` below the fold as needed
 
 If there are no open questions, skip this step.
 
@@ -93,7 +97,7 @@ Trust plan-splitter's verdict entirely:
 
 Create a `subplan/` directory next to `main.md`.
 
-For each phase from the plan-splitter output, create a file `subplan/N-short-title.md` (e.g. `subplan/1-api-types.md`). Each file must:
+For each phase from the plan-splitter output, create a file `subplan/N-short-title.md` (e.g. `subplan/1-api-types.md`). Each file must be structured into two tiers separated by `---`:
 
 1. Begin with the File block frontmatter from the phase output:
    ```yaml
@@ -102,7 +106,19 @@ For each phase from the plan-splitter output, create a file `subplan/N-short-tit
    base: <base branch from plan-splitter>
    ---
    ```
-2. Contain the full phase detail: PR title, PR description, expected commits, files changed, and tests.
+2. **Above the fold (PR Contract — plain language, no file paths or function names):**
+   - `# Phase N: <PR Title>`
+   - `## Product Intent`:
+     - `- **What this PR does:**` 1 sentence describing this slice.
+     - `- **User-visible change in this PR:**` Concrete `Before -> After` for this PR, or `"None — internal plumbing; user-visible behavior is unchanged"`.
+     - `- **Gating / compatibility:**` Feature flag or backwards-compatibility guarantee.
+     - `- **Unblocks:**` Which subsequent phase(s) depend on this PR.
+   - `## Phase Invariants`: 2–4 falsifiable contracts introduced or enforced by **this PR specifically** (`- **<Short name>:** <What must hold after this PR merges>`). Every invariant here must map to a test in `## Tests`.
+3. **Below the fold (`---` followed by Implementation Spec):**
+   - `## Safety Checks`
+   - `## Expected Commits`
+   - `## Files Changed`
+   - `## Tests`
 
 ---
 

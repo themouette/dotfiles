@@ -23,6 +23,10 @@ Prompt templates in `pi/prompts/` become slash commands:
   findings, draft PR.
 - `/brief <brief-file>` — turn a brief into `main.md` plus `subplan/` files
   ready for `/dev`.
+- `/curate [base-ref] [--yes]` — rewrite `<base>..HEAD` commit history with
+  hindsight into a clean sequence while verifying `HEAD^{tree}` stays identical.
+- `/prune <path-or-module> [--yes]` — remove dead helpers/wrappers and merge
+  redundant tests into table/scenario tests (verified net-negative LoC).
 - `/review-pr <PR-number-or-URL>` — review a coworker's PR with the
   code-review-reporter agent (fetches read-only, never touches the working
   tree; posts a PR comment only after explicit approval).
