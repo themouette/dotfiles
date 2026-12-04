@@ -1,0 +1,32 @@
+{
+  "autoMode": {
+    "classifierModel": "ai-gw-openai/openai/gpt-6-luna",
+    "classifierReasoningLevel": "low",
+    "allowInsideWorkingDirectory": true,
+    "allow": [
+      "$defaults",
+      "Git push with --force-with-lease (and optional --force-if-includes) to the current non-default working branch (such as a themouette/* feature branch) after a local rebase or amend, never to main, master, or the repository default branch.",
+      "Creating, modifying, and deleting local files within the Git repository or worktree. This includes pre-existing source code, migrations, CLI code, tests, lockfiles, and project documentation. This permission applies only to local implementation work and excludes files outside the assigned repository or worktree, external systems, credentials, safety controls, and Git history changes.",
+      "Delegating local code review, research, planning, or repository-scoped tasks to configured Pi subagents via the subagent tool."
+    ]
+  },
+  "permissions": {
+    "allow": [
+      "subagent"
+    ],
+    "deny": [
+      "bash(*git push --force)",
+      "bash(*git push --force *)",
+      "bash(*git push * --force)",
+      "bash(*git push * --force *)",
+      "bash(*git push -f)",
+      "bash(*git push -f *)",
+      "bash(*git push * -f)",
+      "bash(*git push * -f *)",
+      "bash(*git push * main*)",
+      "bash(*git push * master*)",
+      "bash(gh pr merge*)",
+      "bash(git reset --hard origin/*)"
+    ]
+  }
+}
