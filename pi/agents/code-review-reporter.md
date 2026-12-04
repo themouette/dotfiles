@@ -79,12 +79,11 @@ For each changed file or logical unit of change, assess the following dimensions
 - Prioritize suggestions that have the highest leverage (testability and maintainability over micro-optimizations).
 
 #### 6. Unused Code Detection
-- For every function call, import, or export that was **removed** in the diff:
-  - Search the codebase for remaining usages of that function/symbol.
-  - If the symbol is **only used in test files**, flag both the symbol and its tests as candidates for deletion.
-  - If the symbol is **used nowhere**, flag it as dead code to be removed.
-  - If the symbol is **still used in production code**, note that the removal may be incomplete or that the call site needs attention.
-- Also look for symbols orphaned **by this diff**: new code that supersedes an old component/hook/export/helper without deleting it (no remaining importers outside its own directory), transitional compatibility wrappers (`foo` wrapping `foo_with_...`) whose production callers have all been migrated, unreachable branches, unused state, and over-broad exports.
+- Extract the candidate symbol names from function calls, imports, exports, or components that were **removed or superseded in `git diff <base>...HEAD`**, and run a single batched `rg -n "\b(sym1|sym2|...)\b"` search across the package/workspace instead of reading untouched files into context:
+  - If a symbol has **zero remaining references** (or only its own definition), flag it as dead code to be removed.
+  - If a symbol is **only matched in test files**, flag both the symbol and its tests as candidates for deletion.
+  - If a symbol is **still matched in production code**, read only the short line window around that match to check whether the removal is incomplete or intentional.
+- Also include symbols orphaned **by this diff** in the `rg` batch: old components/hooks/exports/helpers superseded by new code in the diff, transitional compatibility wrappers (`foo` wrapping `foo_with_...`) whose production callers have all been migrated, unreachable branches, unused state, and over-broad exports.
 - "Forward-looking, consumed by a future PR" is acceptable only if the description explicitly says which PR consumes it.
 - Be precise: reference the file paths and line contexts where usages were or were not found.
 
