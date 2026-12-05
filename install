@@ -441,6 +441,7 @@ install_pi_dev() {
     mkdir -p ~/.pi/agent ~/.pi/agent/skills
     link_file ${DIR}/pi/settings.json ~/.pi/agent/settings.json
     link_file ${DIR}/pi/skills/asd-ste100 ~/.pi/agent/skills/asd-ste100
+    link_file ${DIR}/pi/extensions/pi-automode/config.json ~/.pi/agent/extensions/pi-automode/config.json
     # mcp.json is machine-local and untracked, seed it from the template on first install only
     if [[ ! -e "$HOME/.pi/agent/mcp.json" ]] ; then
         cp "${DIR}/pi/mcp.json.example" "$HOME/.pi/agent/mcp.json"
